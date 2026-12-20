@@ -1,7 +1,7 @@
 /**
  * Slug helpers, kept free of any database import so the create form can use
  * the exact same rules the server enforces. Importing them from endpointsDb
- * would drag the Neon driver into the client bundle.
+ * would drag the database driver into the client bundle.
  */
 
 /** Slug rules are strict — it becomes part of a public URL. */

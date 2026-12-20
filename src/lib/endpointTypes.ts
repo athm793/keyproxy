@@ -7,9 +7,9 @@
  * should run at all and whether it resolved the request.
  *
  * The whole definition is stored as one JSONB blob on an immutable version
- * row rather than as a table of steps. The Neon HTTP driver has no
- * interactive transactions, so a multi-row save can't be atomic — and a
- * half-saved waterfall doesn't just look wrong, it runs and spends money.
+ * row rather than as a table of steps, so a save is a single write and can
+ * never land half done — a half-saved waterfall doesn't just look wrong, it
+ * runs and spends money.
  */
 
 // ---------------------------------------------------------------------------

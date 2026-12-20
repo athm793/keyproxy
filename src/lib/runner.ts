@@ -85,9 +85,9 @@ export async function loadProviders(
  */
 async function collectSecrets(configs: Iterable<ProxyConfig>): Promise<string[]> {
   const list = [...configs];
-  // Concurrent, not serial. Each listKeys is its own HTTP round trip on the
-  // Neon driver, and this sits on the awaited path of every run — a serial
-  // loop charged the caller one round trip per provider for work that has no
+  // Concurrent, not serial. Each listKeys is its own database round trip, and
+  // this sits on the awaited path of every run — a serial loop charged the
+  // caller one round trip per provider for work that has no
   // ordering between providers. loadProviders above already does it this way.
   const pools = await Promise.all(list.map((config) => listKeys(config.id)));
   const secrets: string[] = [];

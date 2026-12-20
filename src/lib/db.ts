@@ -1,4 +1,4 @@
-import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import postgres from "postgres";
 import { v4 as uuidv4 } from "uuid";
 import { ENDPOINT_DDL } from "./endpointSchema.sql";
 import type {
@@ -13,11 +13,29 @@ import type {
   AuditLogEntry,
 } from "./types";
 
-export function getSQL(): NeonQueryFunction<false, false> {
+export type SQL = postgres.Sql;
+
+/**
+ * One connection pool per server process, created on first use.
+ *
+ * The app runs as a long-lived Node server next to its own Postgres, so a
+ * small pool replaces the per-request HTTP connection the serverless driver
+ * used. Ten connections is well above what one process keeps busy; idle ones
+ * close after 30 seconds.
+ */
+let pool: SQL | null = null;
+
+export function getSQL(): SQL {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL environment variable is not set");
   }
-  return neon(process.env.DATABASE_URL);
+  pool ??= postgres(process.env.DATABASE_URL, {
+    max: 10,
+    idle_timeout: 30,
+    // CREATE TABLE IF NOT EXISTS reports "already exists" as a notice.
+    onnotice: () => {},
+  });
+  return pool;
 }
 
 // Cached per warm serverless instance so we don't run the DDL on every
@@ -54,20 +72,26 @@ async function runInitSchema(): Promise<void> {
    * lock; the core tables below were not, despite carrying exactly the same
    * hazard. Taking the lock here covers both halves.
    *
-   * This is a session-level lock rather than the xact-level one used inside
-   * the batched endpoint transaction, because these statements are sent
-   * individually. It is released explicitly in the finally block.
+   * This is a session-level lock, so every statement runs on one reserved
+   * connection: from a pool, the unlock could otherwise land on a different
+   * connection than the lock and leave it held until that connection closed.
+   * It is released explicitly in the finally block.
    */
-  await sql`SELECT pg_advisory_lock(hashtext('keyproxy_schema'))`;
+  const conn = await sql.reserve();
   try {
-    await initCoreSchema(sql);
-    await initEndpointSchema(sql);
+    await conn`SELECT pg_advisory_lock(hashtext('keyproxy_schema'))`;
+    try {
+      await initCoreSchema(conn);
+      await initEndpointSchema(conn);
+    } finally {
+      await conn`SELECT pg_advisory_unlock(hashtext('keyproxy_schema'))`;
+    }
   } finally {
-    await sql`SELECT pg_advisory_unlock(hashtext('keyproxy_schema'))`;
+    conn.release();
   }
 }
 
-async function initCoreSchema(sql: NeonQueryFunction<false, false>): Promise<void> {
+async function initCoreSchema(sql: postgres.Sql | postgres.ReservedSql): Promise<void> {
   // users is created first because proxy_configs.owner_user_id references it.
   await sql`
     CREATE TABLE IF NOT EXISTS users (
@@ -172,16 +196,14 @@ async function initCoreSchema(sql: NeonQueryFunction<false, false>): Promise<voi
 }
 
 /**
- * Aggregator tables, sent as one batched transaction rather than ~18 separate
- * HTTP round trips. The first statement takes an advisory lock so two
- * concurrent cold starts can't collide on `CREATE TABLE IF NOT EXISTS`, which
- * is not race-free in Postgres.
+ * Aggregator tables, run as one transaction. The first statement takes an
+ * advisory lock so two concurrent starts can't collide on
+ * `CREATE TABLE IF NOT EXISTS`, which is not race-free in Postgres.
  */
-async function initEndpointSchema(sql: NeonQueryFunction<false, false>): Promise<void> {
-  // Verified against Neon: DDL, advisory locks and ALTER TABLE all work
-  // inside a batched HTTP transaction. The driver takes a raw statement as
-  // sql(text) — there is no sql.query().
-  await sql.transaction(ENDPOINT_DDL.map((statement) => sql(statement)));
+async function initEndpointSchema(sql: postgres.Sql | postgres.ReservedSql): Promise<void> {
+  await sql.begin(async (tx) => {
+    for (const statement of ENDPOINT_DDL) await tx.unsafe(statement);
+  });
 }
 
 function toISOString(value: unknown): string {
@@ -462,9 +484,8 @@ export async function resetCooldownKeys(
     `;
     return released.length;
   }
-  // RETURNING is what makes the count real. Without it the Neon HTTP driver
-  // hands back an empty array for an UPDATE, so this reported 0 every time
-  // regardless of how many keys it actually reactivated.
+  // RETURNING is what makes the count real: the rows that come back are the
+  // keys actually reactivated.
   const rows = await sql`
     UPDATE api_keys
     SET status = 'active', exhausted_at = NULL

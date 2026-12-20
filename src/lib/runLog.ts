@@ -68,8 +68,8 @@ function cap(value: unknown, limit: number): unknown {
 /**
  * Writes a run and its steps.
  *
- * One batched transaction, because the Neon HTTP driver has no interactive
- * ones — a run header with no step rows would show as a run that did nothing.
+ * One transaction, so a run header never lands without its step rows — that
+ * would show as a run that did nothing.
  * Called from `after()`, so a slow write costs the caller nothing.
  */
 export async function persistRun(options: {
@@ -83,8 +83,8 @@ export async function persistRun(options: {
   const { result, endpoint } = options;
   const sql = getSQL();
 
-  const statements = [
-    sql`
+  await sql.begin((tx) => [
+    tx`
       INSERT INTO endpoint_runs (
         id, endpoint_id, version_id, status, resolved_by, cache_hit,
         upstream_calls, cost_cents, duration_ms, input, output, error
@@ -105,7 +105,7 @@ export async function persistRun(options: {
       ON CONFLICT (id) DO NOTHING
     `,
     ...result.steps.map(
-      (step) => sql`
+      (step) => tx`
         INSERT INTO endpoint_run_steps (
           run_id, step_key, step_index, group_id, config_id, config_name,
           status, skip_reason, http_status, latency_ms, attempts,
@@ -130,9 +130,7 @@ export async function persistRun(options: {
         )
       `
     ),
-  ];
-
-  await sql.transaction(statements);
+  ]);
 }
 
 // ---------------------------------------------------------------------------

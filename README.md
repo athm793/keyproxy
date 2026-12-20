@@ -24,7 +24,7 @@ KeyProxy gives you a single endpoint per API. Drop in as many keys as you have. 
 Your automation tool
         │
         ▼
-https://your-keyproxy.vercel.app/api/proxy/CONFIG_ID/...
+https://keyproxy.example.com/api/proxy/CONFIG_ID/...
         │
         ├── Key 1: active   → try → 429 → mark exhausted, cooldown 60min
         ├── Key 2: active   → try → 200 → forward response back to you
@@ -101,23 +101,19 @@ Smaller gaps, all closed:
 - [x] Error monitoring — set `SENTRY_DSN` and unhandled server errors are POSTed to the DSN's envelope endpoint (no SDK, no bundle weight, inert when unset); headers/cookies/bodies/query strings are never sent
 - [x] `.env.example` — every variable the app reads, with comments
 - [x] Structured logging — one JSON line per event (`login_failed`, `login_succeeded`, `proxy_request`, `exhaustion_webhook`) with allowlisted fields, never secrets
-- [x] Session revocation — every page and API route resolves the viewer from the database per request, and gated static files (`/brain/`) get the same check in middleware, so deleting a user locks them out immediately even though their cookie stays cryptographically valid
+- [x] Session revocation — every page and API route resolves the viewer from the database per request, and gated static files (`/brain/`) get the same check in the request proxy (`src/proxy.ts`), so deleting a user locks them out immediately even though their cookie stays cryptographically valid
 
 ---
 
 ## Quick deploy
 
-**One-click on Vercel:**
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/athm793/keyproxy)
-
 You need:
-1. A [Neon](https://neon.tech) database (free tier works)
+1. A PostgreSQL database (any version from 14 up). The schema creates itself on first run.
 2. A random 32-byte hex string for `SESSION_SECRET`
 
-Everything else is optional — see [`.env.example`](.env.example) for the full annotated list (`CRON_SECRET`, `SENTRY_DSN`, proxy timeout tuning). The schema creates itself on first run.
+Everything else is optional — see [`.env.example`](.env.example) for the full annotated list (`CRON_SECRET`, `SENTRY_DSN`, proxy timeout tuning).
 
-**Self-host:**
+**Run it locally:**
 
 ```bash
 git clone https://github.com/athm793/keyproxy
@@ -125,11 +121,17 @@ cd keyproxy
 npm install
 
 # Create .env.local
-DATABASE_URL=postgresql://...      # Neon connection string (sslmode=require)
+DATABASE_URL=postgresql://user:password@localhost:5432/keyproxy
 SESSION_SECRET=<random 64 hex chars>
 
 npm run dev   # http://localhost:3000
 ```
+
+**Run it in production:** the `Dockerfile` builds a standalone Node server on port 3000. Point
+`DATABASE_URL` at your Postgres, set `SESSION_SECRET` and `CRON_SECRET`, and call
+`/api/cron/prune` once a day with `Authorization: Bearer <CRON_SECRET>` (a cron job running
+`curl` is enough). On a serverless platform, use your provider's pooled connection string, since
+every instance opens its own connections.
 
 Generate a session secret:
 ```bash
@@ -155,7 +157,7 @@ curl https://api.openai.com/v1/chat/completions \
   -H "Authorization: Bearer sk-abc123..."
 
 # After — routes through KeyProxy, rotates across your key pool
-curl https://your-keyproxy.vercel.app/api/proxy/CONFIG_ID/v1/chat/completions \
+curl https://keyproxy.example.com/api/proxy/CONFIG_ID/v1/chat/completions \
   -H "x-master-key: YOUR_MASTER_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model": "gpt-4o", "messages": [...]}'
@@ -166,7 +168,7 @@ Your master key authenticates you to KeyProxy. KeyProxy strips it, injects the n
 **Alternative — pass the master key as a Bearer token** (useful for tools that only support `Authorization` header):
 
 ```bash
-curl https://your-keyproxy.vercel.app/api/proxy/CONFIG_ID/v1/models \
+curl https://keyproxy.example.com/api/proxy/CONFIG_ID/v1/models \
   -H "Authorization: Bearer YOUR_MASTER_KEY"
 ```
 
@@ -184,7 +186,7 @@ Full product docs are served by the app itself, publicly:
 Build the steps under **Endpoints**, then call the one URL:
 
 ```bash
-curl https://your-keyproxy.vercel.app/api/run/find-email \
+curl https://keyproxy.example.com/api/run/find-email \
   -H "x-endpoint-key: kp_ep_..." \
   -H "Content-Type: application/json" \
   -d '{"domain": "acme.com", "first_name": "Ana"}'
@@ -261,13 +263,13 @@ Point every tool in your stack at the matching KeyProxy endpoint. Add more keys 
 
 | Variable | Required | Description |
 |---|---|---|
-| `DATABASE_URL` | Yes | Neon PostgreSQL connection string |
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
 | `SESSION_SECRET` | Yes | Long random string for signing session cookies — generate one with the command under [Quick deploy](#quick-deploy). Rotating this logs everyone out. |
 | `ENABLE_DEBUG_ROUTE` | No | Set to exactly `true` to enable `/api/debug/...`. Any other value (or unset) leaves the route 404ing — it reflects requests and responses back to the caller. |
 | `PROXY_ATTEMPT_TIMEOUT_MS` | No | Per-attempt upstream timeout. Defaults to `30000`. Raise it if a provider is legitimately slow. |
-| `CRON_SECRET` | No | Authorises the nightly cleanup at `/api/cron/prune`. Vercel sets this for you when you add it as a project env var. **Without it the route rejects everything** — run history and cache rows are then never pruned, so set it. |
+| `CRON_SECRET` | No | Authorises the nightly cleanup at `/api/cron/prune`. Your scheduler sends it as `Authorization: Bearer <CRON_SECRET>`. **Without it the route rejects everything** — run history and cache rows are then never pruned, so set it. |
 | `SENTRY_DSN` | No | A standard Sentry DSN. Unhandled server errors are POSTed to its envelope endpoint (no SDK, no bundle weight, inert when unset); headers, cookies, bodies and query strings are never sent. |
-| `APP_URL` / `NEXT_PUBLIC_APP_URL` | No | The app's own public URL, used to stop a provider target or webhook pointing back at KeyProxy itself. Only needed where the platform doesn't supply it — Vercel sets `VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL` automatically. Both names are read; set either. |
+| `APP_URL` / `NEXT_PUBLIC_APP_URL` | No | The app's own public URL, used to stop a provider target or webhook pointing back at KeyProxy itself. Set it wherever the app runs; on Vercel it falls back to `VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL`. Both names are read; set either. |
 
 ---
 
@@ -318,10 +320,10 @@ Fresh deploy → visit the app → you're redirected to `/setup`. Create your ad
 | Framework | Next.js 16 (App Router, Turbopack) |
 | UI | React 19, Tailwind CSS 4 |
 | Language | TypeScript 5 |
-| Database | Neon (PostgreSQL serverless) |
-| DB client | `@neondatabase/serverless` |
+| Database | PostgreSQL |
+| DB client | `postgres` (postgres.js), one pool per server process |
 | Session auth | HMAC-signed cookie, scrypt passwords |
-| Deployment | Vercel |
+| Deployment | Docker (standalone Next.js server) |
 
 ---
 
@@ -363,7 +365,7 @@ The endpoint tables are created behind a Postgres advisory lock, because `CREATE
 
 ```
 src/
-├── middleware.ts                             # Session-cookie auth gate
+├── proxy.ts                                  # Session-cookie auth gate
 ├── instrumentation.ts                        # onRequestError → Sentry envelope
 ├── app/
 │   ├── page.tsx                              # Dashboard — all configs
@@ -406,7 +408,7 @@ src/
 │                                             #   StatTile, CodeBlock, Skeleton,
 │                                             #   Popover, TooltipLayer, SortableTh…
 └── lib/
-    ├── db.ts                                 # Neon DB + schema init
+    ├── db.ts                                 # Postgres pool + schema init
     ├── usersDb.ts                            # User CRUD
     ├── auth.ts                               # Session cookies + authorizeConfig
     ├── sessionToken.ts                       # Edge-safe HMAC tokens

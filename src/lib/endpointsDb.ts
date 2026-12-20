@@ -269,8 +269,8 @@ export async function saveDefinition(
    * a failure rolls both back, leaving only the revision bump, which the
    * caller's next attempt reconciles through the normal conflict path.
    */
-  const [versionRows] = await sql.transaction([
-    sql`
+  const [versionRows] = await sql.begin((tx) => [
+    tx`
       INSERT INTO endpoint_versions (id, endpoint_id, version_no, definition, note)
       SELECT
         ${versionId},
@@ -281,7 +281,7 @@ export async function saveDefinition(
       FROM endpoint_versions WHERE endpoint_id = ${endpointId}
       RETURNING *
     `,
-    sql`
+    tx`
       UPDATE endpoints SET active_version_id = ${versionId}, updated_at = NOW()
       WHERE id = ${endpointId}
     `,

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { neon } from "@neondatabase/serverless";
+import { getSQL } from "./lib/db";
 import { SESSION_COOKIE_NAME, verifyToken } from "./lib/sessionToken";
 
 // Routes that never require a logged-in session.
@@ -42,24 +42,21 @@ function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
-// Static content that only the middleware protects. Pages and API routes all
+// Static content that only this request proxy protects. Pages and API routes all
 // re-resolve the viewer from the database themselves (getCurrentUser /
 // authorize*), so deleting a user locks them out of those immediately even
 // though their token stays cryptographically valid for up to 7 days. Static
-// files have no such second check — for these prefixes the middleware itself
+// files have no such second check — for these prefixes this file itself
 // confirms the user still exists before serving.
 const GATED_STATIC_PREFIXES = ["/brain/"];
 
 /**
- * Does this uid still exist? Direct one-column query rather than usersDb —
- * that module pulls in password hashing (node crypto), which the edge runtime
- * can't load. Fails closed: any error means "no".
+ * Does this uid still exist? A direct one-column query on the shared pool.
+ * Fails closed: any error, including a missing DATABASE_URL, means "no".
  */
 async function userStillExists(uid: string): Promise<boolean> {
-  const url = process.env.DATABASE_URL;
-  if (!url) return false;
   try {
-    const sql = neon(url);
+    const sql = getSQL();
     const rows = await sql`SELECT 1 FROM users WHERE id = ${uid}`;
     return rows.length > 0;
   } catch {
@@ -67,7 +64,7 @@ async function userStillExists(uid: string): Promise<boolean> {
   }
 }
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (isPublicPath(pathname)) {
