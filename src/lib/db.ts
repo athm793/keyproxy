@@ -91,7 +91,7 @@ async function runInitSchema(): Promise<void> {
   }
 }
 
-async function initCoreSchema(sql: postgres.Sql | postgres.ReservedSql): Promise<void> {
+async function initCoreSchema(sql: postgres.ReservedSql): Promise<void> {
   // users is created first because proxy_configs.owner_user_id references it.
   await sql`
     CREATE TABLE IF NOT EXISTS users (
@@ -200,10 +200,17 @@ async function initCoreSchema(sql: postgres.Sql | postgres.ReservedSql): Promise
  * advisory lock so two concurrent starts can't collide on
  * `CREATE TABLE IF NOT EXISTS`, which is not race-free in Postgres.
  */
-async function initEndpointSchema(sql: postgres.Sql | postgres.ReservedSql): Promise<void> {
-  await sql.begin(async (tx) => {
-    for (const statement of ENDPOINT_DDL) await tx.unsafe(statement);
-  });
+async function initEndpointSchema(conn: postgres.ReservedSql): Promise<void> {
+  // A reserved connection has no sql.begin(), so the transaction is spelled
+  // out; it stays on this one connection either way.
+  await conn`BEGIN`;
+  try {
+    for (const statement of ENDPOINT_DDL) await conn.unsafe(statement);
+    await conn`COMMIT`;
+  } catch (err) {
+    await conn`ROLLBACK`;
+    throw err;
+  }
 }
 
 function toISOString(value: unknown): string {
