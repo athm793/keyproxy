@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
-import { getSQL, initSchema } from "./db";
+import { getSQL, initSchema, type JSONValue } from "./db";
 import {
   generateEndpointKey,
   parseEndpointKey,
@@ -210,7 +210,7 @@ export async function createEndpoint(data: {
 
   await sql`
     INSERT INTO endpoint_versions (id, endpoint_id, version_no, definition, note)
-    VALUES (${versionId}, ${id}, 1, ${JSON.stringify(definition)}::jsonb, 'Created')
+    VALUES (${versionId}, ${id}, 1, ${sql.json(definition as unknown as JSONValue)}::jsonb, 'Created')
   `;
   await sql`UPDATE endpoints SET active_version_id = ${versionId} WHERE id = ${id}`;
 
@@ -276,7 +276,7 @@ export async function saveDefinition(
         ${versionId},
         ${endpointId},
         COALESCE(MAX(version_no), 0) + 1,
-        ${JSON.stringify(definition)}::jsonb,
+        ${tx.json(definition as unknown as JSONValue)}::jsonb,
         ${note ?? null}
       FROM endpoint_versions WHERE endpoint_id = ${endpointId}
       RETURNING *

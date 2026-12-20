@@ -14,6 +14,12 @@ import type {
 } from "./types";
 
 export type SQL = postgres.Sql;
+/**
+ * Values bound for a jsonb column go through sql.json(value as JSONValue).
+ * The driver encodes them itself; passing JSON.stringify(...) instead stores a
+ * JSON string rather than the object.
+ */
+export type JSONValue = postgres.JSONValue;
 
 /**
  * One connection pool per server process, created on first use.

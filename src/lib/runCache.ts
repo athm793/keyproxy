@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { getSQL } from "./db";
+import { getSQL, type JSONValue } from "./db";
 import { cacheKeyMaterial } from "./engine/cacheKey";
 import type { EndpointSettings } from "./endpointTypes";
 import type { RunResult } from "./engine/execute";
@@ -81,7 +81,7 @@ export async function writeCache(
     INSERT INTO endpoint_cache (cache_key, endpoint_id, version_id, result, run_id, expires_at)
     VALUES (
       ${cacheKey}, ${endpointId}, ${versionId},
-      ${JSON.stringify(payload)}::jsonb, ${runId},
+      ${sql.json(payload as unknown as JSONValue)}::jsonb, ${runId},
       NOW() + (${ttlSeconds} * INTERVAL '1 second')
     )
     ON CONFLICT (cache_key) DO UPDATE SET

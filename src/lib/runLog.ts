@@ -1,4 +1,4 @@
-import { getSQL } from "./db";
+import { getSQL, type JSONValue } from "./db";
 import type { RunResult, StepTrace } from "./engine/execute";
 import type { Endpoint } from "./endpointTypes";
 
@@ -92,12 +92,12 @@ export async function persistRun(options: {
         ${options.runId}, ${endpoint.id}, ${options.versionId}, ${result.status},
         ${result.resolved_by}, ${options.cacheHit},
         ${result.upstream_calls}, ${result.cost_cents}, ${result.duration_ms},
-        ${JSON.stringify(cap(options.input, MAX_INPUT_CHARS))}::jsonb,
+        ${tx.json(cap(options.input, MAX_INPUT_CHARS) as JSONValue)}::jsonb,
         ${
           // The output is the enrichment result itself — the most sensitive
           // part of the whole run. Kept only when the endpoint asked for it.
           endpoint.log_bodies
-            ? JSON.stringify(cap(result.output, MAX_INPUT_CHARS))
+            ? tx.json(cap(result.output, MAX_INPUT_CHARS) as JSONValue)
             : null
         }::jsonb,
         ${result.error}
@@ -116,7 +116,7 @@ export async function persistRun(options: {
           ${step.status}, ${step.skip_reason}, ${step.http_status},
           ${step.latency_ms}, ${step.attempts}, ${step.keys_exhausted},
           ${step.cost_cents},
-          ${JSON.stringify({
+          ${tx.json({
             run_condition: step.run_condition,
             success_condition: step.success_condition,
             unresolved: step.unresolved,
@@ -126,7 +126,7 @@ export async function persistRun(options: {
             // these when the caller asked for them.
             request: step.request,
             response_preview: step.response_preview,
-          })}::jsonb
+          } as JSONValue)}::jsonb
         )
       `
     ),
