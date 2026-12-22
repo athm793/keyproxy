@@ -157,7 +157,7 @@ export function NewEndpointForm() {
           <input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Tries Prospeo, then BetterEnrich, then Hunter"
+            placeholder="Tries Prospeo, then Findymail, then Hunter"
             className={inputCls}
           />
         </Field>

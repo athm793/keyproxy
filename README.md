@@ -81,7 +81,7 @@ One provider per upstream API. Unlimited keys per provider. Unlimited providers.
 
 ## Waterfalls (shipped)
 
-**Conditional API waterfalls** are live. One endpoint, an ordered list of steps, each calling a *different* upstream API, with rules deciding whether a step runs and whether it resolved the request. Try Prospeo, and if it returns no email try BetterEnrich, then Hunter — one URL, one response shape whichever provider answers, plus a per-provider hit rate telling you which vendor is actually earning its keep. Everything below is built and deployed:
+**Conditional API waterfalls** are live. One endpoint, an ordered list of steps, each calling a *different* upstream API, with rules deciding whether a step runs and whether it resolved the request. Try Prospeo, and if it returns no email try Findymail, then Hunter — one URL, one response shape whichever provider answers, plus a per-provider hit rate telling you which vendor is actually earning its keep. Everything below is built and deployed:
 
 - [x] Per-user ownership and key redaction
 - [x] Shared rotation engine with per-attempt timeouts

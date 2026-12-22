@@ -15,7 +15,7 @@
 <p>Two products in one app, the second built on the first:</p>
 <ol>
   <li><strong>Key-rotation proxy</strong> — one <em>provider</em> = one upstream API + a pool of keys. Calls to <code>/api/proxy/[configId]/…</code> pass through with the next active key injected; a rate-limited key is benched and the next one used.</li>
-  <li><strong>Waterfall endpoints</strong> — one public URL runs an ordered list of steps, each calling a different provider, with JSON rule trees deciding whether a step runs and whether it answered. Try Prospeo → no email → try BetterEnrich → Hunter. One response shape whichever provider answers, plus per-provider hit rates.</li>
+  <li><strong>Waterfall endpoints</strong> — one public URL runs an ordered list of steps, each calling a different provider, with JSON rule trees deciding whether a step runs and whether it answered. Try Prospeo → no email → try Findymail → Hunter. One response shape whichever provider answers, plus per-provider hit rates.</li>
 </ol>
 
 <h2>Status</h2>

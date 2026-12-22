@@ -81,7 +81,7 @@
   <li><strong>Provider</strong> — one upstream API plus a pool of API keys. KeyProxy injects the next active key into every call and rotates automatically when one is rate-limited. Providers work standalone (as a pass-through proxy) and as the building blocks of waterfalls.</li>
   <li><strong>Endpoint</strong> — one public URL (<code>/api/run/&lt;slug&gt;</code>) that runs an ordered list of <strong>steps</strong>. Each step calls one provider; rules decide whether a step runs and whether its response counts as an answer.</li>
   <li><strong>Definition</strong> — the JSON document describing an endpoint's inputs, steps and settings. Every save is an immutable version; the run log records which version each run used, and the cache invalidates automatically when the version changes.</li>
-  <li><strong>The flagship pattern</strong> — try Prospeo; if it returns no email, try BetterEnrich, then Hunter. One URL, one response shape whichever provider answers, and per-provider hit rates telling you which vendor earns its keep.</li>
+  <li><strong>The flagship pattern</strong> — try Prospeo; if it returns no email, try Findymail, then Hunter. One URL, one response shape whichever provider answers, and per-provider hit rates telling you which vendor earns its keep.</li>
 </ul>
 
 <h2 id="proxy">2 · Providers &amp; the proxy</h2>
@@ -370,7 +370,7 @@ Content-Type: application/json
 <div class="warn"><strong>Never give an LLM your API keys.</strong> It doesn't need them — keys live in the provider's pool and are injected automatically. The spec instructs models never to place auth in steps, and the validator rejects it anyway.</div>
 
 <h2 id="example">13 · Worked example — three-provider email waterfall</h2>
-<p>Try Prospeo; if it has no email, BetterEnrich; then Hunter, whose answer only counts at score ≥ 70. This exact JSON is validated against the app's save route (it is example A in <a href="llm.txt">llm.txt</a> — two more, a chain and a parallel-race, live there).</p>
+<p>Try Prospeo; if it has no email, Findymail; then Hunter, whose answer only counts at score ≥ 70. This exact JSON is validated against the app's save route (it is example A in <a href="llm.txt">llm.txt</a> — two more, a chain and a parallel-race, live there).</p>
 <pre><code>{
   "version": 1,
   "inputs": [
@@ -394,16 +394,16 @@ Content-Type: application/json
       ],
       "on_success": "stop", "on_failure": "continue",
       "timeout_ms": null, "max_key_attempts": null, "cost_per_call_cents": 2 },
-    { "key": "betterenrich", "name": "BetterEnrich",
-      "config_id": "REPLACE_WITH_PROVIDER_ID_BETTERENRICH",
+    { "key": "findymail", "name": "Findymail",
+      "config_id": "REPLACE_WITH_PROVIDER_ID_FINDYMAIL",
       "group": null, "enabled": true,
-      "request": { "method": "POST", "path": "/api/find-work-email",
+      "request": { "method": "POST", "path": "/api/search/name",
         "query": [], "headers": [], "body_type": "json",
-        "body": { "full_name": "{{input.first_name}} {{input.last_name}}",
+        "body": { "name": "{{input.first_name}} {{input.last_name}}",
                   "domain": "{{input.domain}}" } },
       "run_condition": null, "success_condition": null,
       "output_map": [
-        { "field": "email", "from": "{{response.body.email}}", "transform": "lower" }
+        { "field": "email", "from": "{{response.body.contact.email}}", "transform": "lower" }
       ],
       "on_success": "stop", "on_failure": "continue",
       "timeout_ms": null, "max_key_attempts": null, "cost_per_call_cents": 5 },

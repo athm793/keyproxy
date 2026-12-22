@@ -396,7 +396,7 @@ groups must be consecutive · no forward/self/same-group references.
 
 ### A. Classic three-provider email waterfall
 
-Try Prospeo; if it has no email, try BetterEnrich; then Hunter. One answer,
+Try Prospeo; if it has no email, try Findymail; then Hunter. One answer,
 whoever had it.
 
 ```json
@@ -432,22 +432,22 @@ whoever had it.
       "timeout_ms": null, "max_key_attempts": null, "cost_per_call_cents": 2
     },
     {
-      "key": "betterenrich", "name": "BetterEnrich",
-      "config_id": "REPLACE_WITH_PROVIDER_ID_BETTERENRICH",
+      "key": "findymail", "name": "Findymail",
+      "config_id": "REPLACE_WITH_PROVIDER_ID_FINDYMAIL",
       "group": null, "enabled": true,
       "request": {
-        "method": "POST", "path": "/api/find-work-email",
+        "method": "POST", "path": "/api/search/name",
         "query": [], "headers": [],
         "body_type": "json",
         "body": {
-          "full_name": "{{input.first_name}} {{input.last_name}}",
+          "name": "{{input.first_name}} {{input.last_name}}",
           "domain": "{{input.domain}}"
         }
       },
       "run_condition": null,
       "success_condition": null,
       "output_map": [
-        { "field": "email", "from": "{{response.body.email}}", "transform": "lower" }
+        { "field": "email", "from": "{{response.body.contact.email}}", "transform": "lower" }
       ],
       "on_success": "stop", "on_failure": "continue",
       "timeout_ms": null, "max_key_attempts": null, "cost_per_call_cents": 5
